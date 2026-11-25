@@ -43,6 +43,20 @@ spec:
       urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /xaa-vouched/ledgerline}}
     backendRefs: [{kind: Service, name: ai-gateway, port: 80}]
 ---
+# How long the gateway waits for the answer to each token request
+# (XAA_TOKEN_TIMEOUT, config/lab.env). Both go out through its own Service
+# (voucher.yaml), so the deadline is a backend policy on that Service: it is
+# the wait for the start of an answer from anything the gateway sends there,
+# the route above included.
+apiVersion: ${AGW_POLICY_API}
+kind: ${AGW_POLICY_KIND}
+metadata: {name: xaa-token-timeout, namespace: agentgateway-system}
+spec:
+  targetRefs: [{group: "", kind: Service, name: ai-gateway}]
+  backend:
+    http:
+      requestTimeout: ${XAA_TOKEN_TIMEOUT}
+---
 apiVersion: ${AGW_POLICY_API}
 kind: ${AGW_POLICY_KIND}
 metadata: {name: xaa-ledgerline-caller, namespace: agentgateway-system}

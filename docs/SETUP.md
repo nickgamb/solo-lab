@@ -107,6 +107,7 @@ admin consoles are off the edge; reach them with a port-forward
 | `SOLO_<PRODUCT>_LICENSE_KEY` | a licence for one product, in place of `SOLO_LICENSE_KEY` |
 | `LAB_PASSWORD_GRANT` | (`config/lab.env`) the password grant on Alice's portal client |
 | `KC_OUTBOUND_TIMEOUT_MS` | (`config/lab.env`) how long each Keycloak waits for another server's answer, such as an upstream IdP's token endpoint (`5000`) |
+| `XAA_TOKEN_TIMEOUT` | (`config/lab.env`) how long S&V's gateway waits for each token request behind a call to Ledgerline: the ID-JAG, then Ledgerline's access token (`10s`) |
 | `LAB_TLD`, `LAB_LISTEN_ADDRESS`, `LAB_CERT_ISSUER`, `SV_MAIL_DOMAIN` | (`config/lab.env`) the lab under public names with Let's Encrypt certificates, as on AWS ([AWS.md](AWS.md)) |
 | `AWS_*` | the lab on one EC2 instance: `make aws-up` ([AWS.md](AWS.md)) |
 
