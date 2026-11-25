@@ -543,10 +543,16 @@ restart_workers() {
 # deleted. A pod deleted while the nodes were restarting stays registered, and
 # an actor placed on it fails ("worker pod not found"): the registrations of
 # pods that are gone are removed, and the API server reads them again.
+workers_leaving() { K get pods -A -l ate.dev/worker-pool -o json | jq -e 'any(.items[]; .metadata.deletionTimestamp != null)' >/dev/null; }
 forget_gone_workers() {
-  local live i key ns pod gone=0
+  local live i key ns pod gone=0 n
   K get statefulset -n ate-system valkey-cluster >/dev/null 2>&1 || return 0
-  live=$(K get pods -A -l ate.dev/worker-pool -o json | jq -r '.items[] | .metadata.namespace + ":" + .metadata.name') || return 1
+  # a pool just restarted still has its old pods shutting down: they are
+  # listed until they end, and a registration left behind gets new chats
+  # that never start. Wait for them to go; one still shutting down after
+  # that is not counted as live either.
+  for ((n = 0; n < 36; n++)); do workers_leaving || break; sleep 5; done
+  live=$(K get pods -A -l ate.dev/worker-pool -o json | jq -r '.items[] | select(.metadata.deletionTimestamp == null) | .metadata.namespace + ":" + .metadata.name') || return 1
   for i in $(seq 0 $(( $(K get statefulset -n ate-system valkey-cluster -o jsonpath='{.spec.replicas}') - 1 ))); do
     for key in $(K exec -n ate-system "valkey-cluster-$i" -- valkey-cli --scan --pattern 'worker:*' 2>/dev/null); do
       IFS=: read -r _ ns _ pod <<<"$key"
