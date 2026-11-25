@@ -120,4 +120,7 @@ spec:
   - matches:
     - path: {type: PathPrefix, value: /realms/${KC_REALM}}
     - path: {type: PathPrefix, value: /resources}
+    # a sign-in's last step waits on the upstream IdP (KC_OUTBOUND_TIMEOUT_MS):
+    # the edge waits that long and ten seconds more, so it never gives up first
+    timeouts: {request: "${KC_EDGE_TIMEOUT}"}
     backendRefs: [{name: keycloak, port: 80}]

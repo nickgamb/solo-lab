@@ -786,6 +786,8 @@ deploy_keycloak() {
     KC_REALM_RSA_KEY="$(pem_body "$LAB_STATE/keys/$rname.key")" \
     KC_REALM_RSA_CERT="$(pem_body "$LAB_STATE/keys/$rname.crt")"
   export PARTY_NS=$ns PARTY_DOMAIN=$domain PARTY_LISTENER=$listener KC_FEATURES=$features PARTY_HOST=${KC_HOST:-idp}
+  # the edge outwaits Keycloak's own wait on another server (keycloak.yaml)
+  export KC_EDGE_TIMEOUT; KC_EDGE_TIMEOUT="$(( (KC_OUTBOUND_TIMEOUT_MS + 999) / 1000 + 10 ))s"
   export KC_REALM_CM; KC_REALM_CM="realm-$(basename "$realm" .json | sed 's/^realm-//')"
   export KC_REALM; KC_REALM=$(jq -r .realm "$realm")
   export KC_REALM_SHA; KC_REALM_SHA=$(sha256 "$realm" | cut -c1-16)
