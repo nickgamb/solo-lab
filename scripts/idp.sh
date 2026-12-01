@@ -225,6 +225,45 @@ print(json.dumps([{"ipBlock": {"cidr": a + "/32"}} for a in sorted({i[4][0] for 
     || die "LEDGERLINE_TOOL_CHECK: $LEDGERLINE_TOOL_CHECK_HOST has no address"
 }
 
+# trace_env: the evidence Ledgerline's gateway signs (LEDGERLINE_TRACE): its
+# signing key (.lab/keys, made if missing), that key as the collector
+# registers it (LEDGERLINE_TRACE_JWK, its kid the key's RFC 7638 thumbprint),
+# and the only addresses outside the lab the gateway reaches for it: the
+# collector's and its token endpoint's, as their names resolve now
+# (LEDGERLINE_TRACE_EGRESS)
+trace_env() {
+  LEDGERLINE_TRACE_JWK="" LEDGERLINE_TRACE_EGRESS=""
+  export LEDGERLINE_TRACE_JWK LEDGERLINE_TRACE_EGRESS
+  [ -n "$LEDGERLINE_TRACE" ] || return 0
+  [ "$AGW_EDITION" = enterprise ] || die "LEDGERLINE_TRACE needs agentgateway Enterprise (gateway plugins)"
+  local v
+  for v in LEDGERLINE_TRACE LEDGERLINE_TRACE_TOKEN_URL; do
+    [[ ${!v} =~ ^https://[^/:]+(:[0-9]+)?/ ]] || die "$v: an https URL with a path (now ${!v:-empty})"
+  done
+  for v in LEDGERLINE_TRACE_PLUGIN LEDGERLINE_TRACE_PRODUCER LEDGERLINE_TRACE_POINT LEDGERLINE_TRACE_WORKLOAD \
+           LEDGERLINE_TRACE_CLIENT_ID LEDGERLINE_TRACE_CLIENT_SECRET; do
+    [ -n "${!v}" ] || die "LEDGERLINE_TRACE needs $v"
+  done
+  ed25519_signing_key ledgerline-trace-producer
+  LEDGERLINE_TRACE_JWK=$(openssl pkey -in "$LAB_STATE/keys/ledgerline-trace-producer.key" -pubout -outform DER | tail -c 32 | python3 -c '
+import base64, hashlib, json, sys
+jwk = {"crv": "Ed25519", "kty": "OKP", "x": base64.urlsafe_b64encode(sys.stdin.buffer.read()).rstrip(b"=").decode()}
+kid = "sha256:" + hashlib.sha256(json.dumps(jwk, separators=(",", ":"), sort_keys=True).encode()).hexdigest()
+print(json.dumps({**jwk, "kid": kid}))') || die "LEDGERLINE_TRACE: no public key from .lab/keys/ledgerline-trace-producer.key"
+  LEDGERLINE_TRACE_EGRESS=$(python3 -c '
+import json, socket, sys, urllib.parse
+ports = {}
+for u in sys.argv[1:]:
+    p = urllib.parse.urlsplit(u)
+    for i in socket.getaddrinfo(p.hostname, None, socket.AF_INET):
+        ports.setdefault(p.port or 443, set()).add(i[4][0])
+print(json.dumps([{"to": [{"ipBlock": {"cidr": a + "/32"}} for a in sorted(addrs)],
+                   "ports": [{"port": port, "protocol": "TCP"}]} for port, addrs in sorted(ports.items())]))' \
+    "$LEDGERLINE_TRACE" "$LEDGERLINE_TRACE_TOKEN_URL" 2>/dev/null) || LEDGERLINE_TRACE_EGRESS=""
+  [ -n "$LEDGERLINE_TRACE_EGRESS" ] && [ "$LEDGERLINE_TRACE_EGRESS" != '[]' ] \
+    || die "LEDGERLINE_TRACE: no address for the collector or its token endpoint"
+}
+
 # idp_client_auth <name>: how S&V authenticates to an upstream: with its keys
 # (private_key_jwt) unless the upstream was given a client secret in .env
 idp_client_auth() { if [ -n "$(_idp_var "$1" CLIENT_SECRET)" ]; then echo client_secret_post; else echo private_key_jwt; fi; }
@@ -482,7 +521,9 @@ ledgerline_research() {
   # list it would get them all, the caller's token among them. The token
   # itself goes to it only when asked for (LEDGERLINE_TOOL_CHECK_TOKEN=on).
   if [ -n "$LEDGERLINE_TOOL_CHECK" ]; then
-    local headers md; headers=$(jq -nc '$ARGS.positional' --args $LEDGERLINE_TOOL_CHECK_HEADERS)
+    # with LEDGERLINE_TRACE, the gateway's name for the call as well
+    local headers md; headers=$(jq -nc 'reduce $ARGS.positional[] as $h ([]; if index($h) then . else . + [$h] end)' --args $LEDGERLINE_TOOL_CHECK_HEADERS \
+      ${LEDGERLINE_TRACE:+audit-execution-authority audit-trace-id})
     [ "$headers" != '[]' ] || die "LEDGERLINE_TOOL_CHECK_HEADERS: at least one header (traceparent)"
     case "$LEDGERLINE_TOOL_CHECK_TOKEN" in on|off) ;; *) die "LEDGERLINE_TOOL_CHECK_TOKEN: on or off" ;; esac
     md=$(jq -nc --arg t "$LEDGERLINE_TOOL_CHECK_TOKEN" '{claims: "jwt"}
@@ -492,6 +533,25 @@ ledgerline_research() {
       "remote": {"backendRef": '"$LEDGERLINE_TOOL_CHECK_REF"',
                  "failureMode": "FailClosed", "metadata": '"$md"', "allowedRequestHeaders": '"$headers"'},
       "methods": {"tools/call": "Request"}}]}'
+  fi
+  # evidence of each tool call carried out (LEDGERLINE_TRACE): the gateway
+  # loads the trace-producer plugin from its image, and the route runs it
+  # after the caller's token is verified. The signing key and the client's
+  # secret reach the plugin as the gateway's environment, from a Secret.
+  if [ -n "$LEDGERLINE_TRACE" ]; then
+    local cfg; cfg=$(jq -nc --arg p "$LEDGERLINE_TRACE_PRODUCER" --arg e "$LEDGERLINE_TRACE_POINT" \
+      --arg w "$LEDGERLINE_TRACE_WORKLOAD" --arg u "$LEDGERLINE_TRACE" --arg t "$LEDGERLINE_TRACE_TOKEN_URL" \
+      --arg c "$LEDGERLINE_TRACE_CLIENT_ID" '{
+        producerId: $p, enforcementPointId: $e, signingKey: {env: "TRACE_SIGNING_KEY"}, workloadId: $w,
+        collector: {url: $u, tokenUrl: $t, clientId: $c, clientSecret: {env: "TRACE_CLIENT_SECRET"}}}')
+    f="$f"'
+    | (select(.metadata.name == "research-callers") | .spec.traffic.entPlugin) = {
+      "name": "trace-producer", "order": "Late", "config": '"$cfg"'}
+    | (select(.metadata.name == "mcp-gateway" and (.kind | test("Parameters$"))) | .spec) |= (
+      .plugins = [{"name": "trace-producer", "image": strenv(LEDGERLINE_TRACE_PLUGIN)}]
+      | .env = [
+        {"name": "TRACE_SIGNING_KEY", "valueFrom": {"secretKeyRef": {"name": "trace-producer", "key": "signingKey"}}},
+        {"name": "TRACE_CLIENT_SECRET", "valueFrom": {"secretKeyRef": {"name": "trace-producer", "key": "clientSecret"}}}])'
   fi
   if [ "$f" = . ]; then cat; else yq "$f"; fi
 }

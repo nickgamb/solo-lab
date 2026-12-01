@@ -772,6 +772,15 @@ ec_signing_key() {
   fi
   [ -s "$d/$1.pub" ] || openssl pkey -in "$d/$1.key" -pubout -out "$d/$1.pub" >/dev/null 2>&1
 }
+# ed25519_signing_key <name>: a lab Ed25519 key (PKCS#8) in .lab/keys, made if
+# missing
+ed25519_signing_key() {
+  local d="$LAB_STATE/keys"; mkdir -p "$d"; chmod 700 "$d"
+  if [ ! -s "$d/$1.key" ]; then
+    openssl genpkey -algorithm ed25519 -out "$d/$1.key" >/dev/null 2>&1 || die "making $d/$1.key failed (openssl with Ed25519)"
+    chmod 600 "$d/$1.key"
+  fi
+}
 
 # deploy_keycloak <ns> <domain> <listener> <realm.json> [features]
 # One Keycloak per party; see platform/45-identity/keycloak.yaml. The realm

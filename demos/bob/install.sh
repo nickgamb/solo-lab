@@ -8,7 +8,7 @@ need_cluster
 # Ledgerline's authorization server (RESOURCE_AS), which redeems the ID-JAGs
 # S&V's broker vouches with: scripts/idp.sh
 . "$LAB_ROOT/scripts/idp.sh"
-ras_env; xaa_env; tool_check_env
+ras_env; xaa_env; tool_check_env; trace_env
 
 step "Images (local registry)"
 # tagged by a hash of their source (lab_build)
@@ -49,7 +49,18 @@ else
 fi
 if [[ $LEDGERLINE_TOOL_CHECK == https://* ]]; then apply_tmpl "$D/ledgerline/tool-check.yaml"
 else K delete "$AGW_POLICY_KIND","$AGW_BACKEND_KIND",networkpolicy tool-check -n ledgerline --ignore-not-found >/dev/null 2>&1; fi
+# evidence of each tool call carried out (LEDGERLINE_TRACE): the gateway's
+# signing key and its client secret at the collector, and its way out to both
+if [ -n "$LEDGERLINE_TRACE" ]; then
+  secret_apply ledgerline trace-producer clientSecret="$LEDGERLINE_TRACE_CLIENT_SECRET" \
+    signingKey="$(cat "$LAB_STATE/keys/ledgerline-trace-producer.key")"
+  apply_tmpl "$D/ledgerline/trace.yaml"
+else
+  K delete networkpolicy trace-collector -n ledgerline --ignore-not-found >/dev/null 2>&1
+fi
 render "$D/ledgerline/research.yaml" | ledgerline_research | K apply -f - >/dev/null
+if [ -n "$LEDGERLINE_TRACE" ]; then rollout ledgerline deploy/mcp-gateway
+else K delete secret trace-producer -n ledgerline --ignore-not-found >/dev/null 2>&1; fi
 apply_tmpl "$D/ledgerline/identity.yaml" "$D/ledgerline/egress.yaml"
 deny_internet ledgerline ledgerline-identity
 ledgerline_egress
@@ -59,6 +70,7 @@ K delete gateway waypoint -n ledgerline --ignore-not-found >/dev/null
 K delete requestauthentication ledgerline-tokens -n ledgerline --ignore-not-found >/dev/null
 K delete authorizationpolicy research-access pods-only-from-waypoint -n ledgerline --ignore-not-found >/dev/null
 ok "https://mcp.$LEDGERLINE_DOMAIN  authorization server: ${RESOURCE_AS} ($LEDGERLINE_AS_ISSUER)"
+[ -z "$LEDGERLINE_TRACE" ] || ok "Ledgerline's gateway signs evidence of each tool call as $LEDGERLINE_TRACE_PRODUCER, for ${LEDGERLINE_TRACE#https://}; its key: $LEDGERLINE_TRACE_JWK"
 [ -z "$LEDGERLINE_TOOL_CHECK" ] || ok "Ledgerline's gateway asks $LEDGERLINE_TOOL_CHECK_HOST:$LEDGERLINE_TOOL_CHECK_PORT before each tool call (${LEDGERLINE_TOOL_CHECK_TIMEOUT} to answer, else refused)"
 
 # Ledgerline onboards S&V's people (link_ledgerline_bob, scripts/lib.sh)
