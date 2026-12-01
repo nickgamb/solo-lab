@@ -117,7 +117,7 @@ doesn't accept:
 | --- | --- | --- |
 | [Istio](https://docs.solo.io/istio/) | upstream 1.31.1 | Solo Enterprise for Istio `1.31.1-solo` |
 | [kgateway](https://docs.solo.io/kgateway/) | 2.4.6, GatewayClass `kgateway` | Solo Enterprise for kgateway 2.3.5, `enterprise-kgateway` |
-| [agentgateway](https://docs.solo.io/agentgateway/) | 1.6.0, `agentgateway` | Solo Enterprise for agentgateway v2026.9.3, `enterprise-agentgateway` |
+| [agentgateway](https://docs.solo.io/agentgateway/) | 1.6.0, `agentgateway` | Solo Enterprise for agentgateway v2026.11.1, `enterprise-agentgateway` |
 | [kagent](https://docs.solo.io/kagent/) | 0.10.3 + `tools/kagent` | Solo Enterprise for kagent 0.5.10 + `tools/kagent`'s Go ADK |
 | [agentregistry](https://docs.solo.io/agentregistry/) | 0.4.0, behind edge SSO | agentregistry-enterprise 2026.9.0, its own sign-in |
 

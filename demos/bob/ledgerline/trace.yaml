@@ -1,0 +1,14 @@
+# Evidence of each tool call Ledgerline's gateway carried out
+# (LEDGERLINE_TRACE, Enterprise): the gateway's trace-producer plugin signs a
+# record per call and sends it to a TRACE collector outside the lab. The
+# plugin and its settings are on the gateway and its route (research.yaml;
+# scripts/idp.sh adds them). Here: Ledgerline's pods reach nothing outside
+# the lab (no-internet); its gateway alone reaches the collector and the
+# collector's token endpoint, at their addresses when the lab was installed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: trace-collector, namespace: ledgerline}
+spec:
+  podSelector: {matchLabels: {gateway.networking.k8s.io/gateway-name: mcp-gateway}}
+  policyTypes: [Egress]
+  egress: ${LEDGERLINE_TRACE_EGRESS}

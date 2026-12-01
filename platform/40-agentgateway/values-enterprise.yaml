@@ -1,6 +1,10 @@
 licensing:
   createSecret: true
   licenseKey: ${SOLO_AGW_LICENSE_KEY}
+# The controller stays in the ambient mesh with its namespace: the STS's
+# database and S&V's broker take mesh identities only. (The chart's own
+# default label takes the controller out of the mesh.)
+podLabels: {istio.io/dataplane-mode: ambient}
 # The STS: the token an MCP server accepts is minted here, at the gateway's
 # request, per call, for that server alone (MCP_TOKEN_ISSUER, config/lab.env).
 # It trusts S&V's broker's tokens as the subject and copies the user's claims

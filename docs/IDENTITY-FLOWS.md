@@ -326,6 +326,24 @@ for a server that verifies the token on its own. A server outside the lab
 is reached over TLS by Ledgerline's gateway alone, at that server's address
 and port and nowhere else outside.
 
+Ledgerline's gateway can also sign evidence of each tool call it carried out
+(Enterprise: a gateway plugin, `trace-producer`). `LEDGERLINE_TRACE` names a
+TRACE collector's submission URL; unset, the default, there are no records.
+For every `tools/call` the tool answered, the gateway signs a
+`CAPABILITY_INVOKED` record with its own Ed25519 key
+(`.lab/keys/ledgerline-trace-producer.key`), chains it to the record before,
+and sends it to the collector with a token it gets as
+`LEDGERLINE_TRACE_CLIENT_ID` at `LEDGERLINE_TRACE_TOKEN_URL`. The record
+names the gateway as producer (`LEDGERLINE_TRACE_PRODUCER`) and as
+enforcement point (`LEDGERLINE_TRACE_POINT`), the caller's client as the
+workload, and the caller's token by issuer and `jti`. The gateway names each
+call itself: an execution ID, with itself as the authority, sent on in
+`Audit-Execution-Authority` and `Audit-Trace-ID` to the tool and to the
+policy server above, so a decision recorded there and the gateway's record
+share one execution. The plugin's image is `LEDGERLINE_TRACE_PLUGIN`, built
+for the gateway's release and the nodes' architecture; the install prints the
+public key the collector registers.
+
 The voucher is chosen for each session. An IdP listed in `XAA_VOUCHER`
 vouches for its own sign-ins, from the ID token it issued; every other
 session gets S&V's broker, which vouches for every S&V user whichever IdP
