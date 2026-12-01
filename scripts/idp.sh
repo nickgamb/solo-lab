@@ -538,12 +538,17 @@ ledgerline_research() {
   # loads the trace-producer plugin from its image, and the route runs it
   # after the caller's token is verified. The signing key and the client's
   # secret reach the plugin as the gateway's environment, from a Secret.
+  # With LEDGERLINE_TRACE_DECISION_PRODUCER, the record names the policy
+  # server's decision as its parent: that producer (a CEL string) and the
+  # decision's record ID.
   if [ -n "$LEDGERLINE_TRACE" ]; then
     local cfg; cfg=$(jq -nc --arg p "$LEDGERLINE_TRACE_PRODUCER" --arg e "$LEDGERLINE_TRACE_POINT" \
       --arg w "$LEDGERLINE_TRACE_WORKLOAD" --arg u "$LEDGERLINE_TRACE" --arg t "$LEDGERLINE_TRACE_TOKEN_URL" \
-      --arg c "$LEDGERLINE_TRACE_CLIENT_ID" '{
+      --arg c "$LEDGERLINE_TRACE_CLIENT_ID" --arg dp "$LEDGERLINE_TRACE_DECISION_PRODUCER" \
+      --arg dr "$LEDGERLINE_TRACE_DECISION_RECORD" '{
         producerId: $p, enforcementPointId: $e, signingKey: {env: "TRACE_SIGNING_KEY"}, workloadId: $w,
-        collector: {url: $u, tokenUrl: $t, clientId: $c, clientSecret: {env: "TRACE_CLIENT_SECRET"}}}')
+        collector: {url: $u, tokenUrl: $t, clientId: $c, clientSecret: {env: "TRACE_CLIENT_SECRET"}}}
+        + (if $dp != "" then {authorizedBy: {producerId: ($dp | tojson), recordId: $dr}} else {} end)')
     f="$f"'
     | (select(.metadata.name == "research-callers") | .spec.traffic.entPlugin) = {
       "name": "trace-producer", "order": "Late", "config": '"$cfg"'}
