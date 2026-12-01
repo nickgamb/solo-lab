@@ -284,7 +284,9 @@ run_make() {
 }
 follow() {
   local t=$1
-  R "cd $REMOTE && tail -n +1 -F .lab/remote-$t.log 2>/dev/null & while [ ! -f $REMOTE/.lab/remote-$t.rc ]; do sleep 5; done; sleep 2; kill %1 2>/dev/null; exit \$(cat $REMOTE/.lab/remote-$t.rc)"
+  # the follower is ended by its own process id: ended as a job, it would
+  # live on, hold the connection open and keep this command from returning
+  R "tail -n +1 -F $REMOTE/.lab/remote-$t.log 2>/dev/null & f=\$!; while [ ! -f $REMOTE/.lab/remote-$t.rc ]; do sleep 5; done; sleep 2; kill \$f 2>/dev/null; exit \$(cat $REMOTE/.lab/remote-$t.rc)"
 }
 
 status() {

@@ -64,6 +64,8 @@ spec:
         - {name: KC_HEALTH_ENABLED, value: "true"}
         - {name: KC_METRICS_ENABLED, value: "true"}
         - {name: KC_LOG_LEVEL, value: "info"}
+        # how long it waits for another server's answer (config/lab.env)
+        - {name: KC_SPI_CONNECTIONS_HTTP_CLIENT__DEFAULT__SOCKET_TIMEOUT_MILLIS, value: "${KC_OUTBOUND_TIMEOUT_MS}"}
         # Trust the lab CA so this IdP can reach other parties over https via the edge
         # (e.g. an ID-JAG receiver fetching the issuing IdP's JWKS).
         - {name: KC_TRUSTSTORE_PATHS, value: /etc/lab-ca/ca.crt}
@@ -118,4 +120,7 @@ spec:
   - matches:
     - path: {type: PathPrefix, value: /realms/${KC_REALM}}
     - path: {type: PathPrefix, value: /resources}
+    # a sign-in's last step waits on the upstream IdP (KC_OUTBOUND_TIMEOUT_MS):
+    # the edge waits that long and ten seconds more, so it never gives up first
+    timeouts: {request: "${KC_EDGE_TIMEOUT}"}
     backendRefs: [{name: keycloak, port: 80}]
