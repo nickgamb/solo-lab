@@ -553,6 +553,13 @@ ledgerline_research() {
         {"name": "TRACE_SIGNING_KEY", "valueFrom": {"secretKeyRef": {"name": "trace-producer", "key": "signingKey"}}},
         {"name": "TRACE_CLIENT_SECRET", "valueFrom": {"secretKeyRef": {"name": "trace-producer", "key": "clientSecret"}}}])'
   fi
+  # the gateway from another image than the chart's (LEDGERLINE_GATEWAY_IMAGE)
+  if [ -n "$LEDGERLINE_GATEWAY_IMAGE" ]; then
+    [[ $LEDGERLINE_GATEWAY_IMAGE =~ ^(.+)/([^/:]+):([^/:]+)$ ]] || die "LEDGERLINE_GATEWAY_IMAGE: <registry>/<repository>:<tag>"
+    f="$f"'
+    | (select(.metadata.name == "mcp-gateway" and (.kind | test("Parameters$"))) | .spec.image) = {
+      "registry": "'"${BASH_REMATCH[1]}"'", "repository": "'"${BASH_REMATCH[2]}"'", "tag": "'"${BASH_REMATCH[3]}"'"}'
+  fi
   if [ "$f" = . ]; then cat; else yq "$f"; fi
 }
 
