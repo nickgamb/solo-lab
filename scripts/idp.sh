@@ -558,12 +558,14 @@ ledgerline_research() {
         {"name": "TRACE_SIGNING_KEY", "valueFrom": {"secretKeyRef": {"name": "trace-producer", "key": "signingKey"}}},
         {"name": "TRACE_CLIENT_SECRET", "valueFrom": {"secretKeyRef": {"name": "trace-producer", "key": "clientSecret"}}}])'
   fi
-  # the gateway from another image than the chart's (LEDGERLINE_GATEWAY_IMAGE)
+  # the gateway from another image than the chart's (LEDGERLINE_GATEWAY_IMAGE):
+  # on its own Deployment only. The parameters' image would also name the
+  # images of the extensions every gateway of the class shares
   if [ -n "$LEDGERLINE_GATEWAY_IMAGE" ]; then
     [[ $LEDGERLINE_GATEWAY_IMAGE =~ ^(.+)/([^/:]+):([^/:]+)$ ]] || die "LEDGERLINE_GATEWAY_IMAGE: <registry>/<repository>:<tag>"
     f="$f"'
-    | (select(.metadata.name == "mcp-gateway" and (.kind | test("Parameters$"))) | .spec.image) = {
-      "registry": "'"${BASH_REMATCH[1]}"'", "repository": "'"${BASH_REMATCH[2]}"'", "tag": "'"${BASH_REMATCH[3]}"'"}'
+    | (select(.metadata.name == "mcp-gateway" and (.kind | test("Parameters$"))) | .spec.deployment.spec.template.spec.containers) = [
+      {"name": "agentgateway", "image": "'"$LEDGERLINE_GATEWAY_IMAGE"'"}]'
   fi
   if [ "$f" = . ]; then cat; else yq "$f"; fi
 }
