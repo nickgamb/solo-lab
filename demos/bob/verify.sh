@@ -88,7 +88,7 @@ else
   else res no "mcp-guard logs the mask, not the account number" "$masked masked lines, $leaked carrying the number"; fi
 fi
 step "Refused"
-check 'Unknown tool|isError": true|http": 40[13]' "export_book: hidden from advisors (compliance only)"               $AGENT $GW call export_book '{}' --token "$BOB"
+check 'Unknown tool|unknown resource|isError": true|http": 40[13]' "export_book: hidden from advisors (compliance only)"               $AGENT $GW call export_book '{}' --token "$BOB"
 check 'http": 40[13]|isError": true'            "agent with no user token (discovery lane is controller-only)" $AGENT $GW call whoami '{}'
 check 'http": 40[13]|isError": true'            "right user, wrong workload (observability)"  observability $GW call whoami '{}' --token "$BOB"
 check 'http": 40[13]|isError": true'            "right user, not an agent (another sv-agents workload)" sv-agents $GW call whoami '{}' --token "$BOB"
@@ -155,7 +155,7 @@ else
   check '\\"acting_for\\": \\"bob@.*\\"audience\\": \\"bob-workspace\\"' \
                                                 "an AI client, for Bob: whoami acts as bob, a token minted for the workspace" observability $FRONT call whoami '{}' --token "$CLIENT"
   check "issuer[^0-9a-z]{0,6}$ISS_RE" "an AI client's call: the workspace's token is the gateway's, not Bob's" observability $FRONT call whoami '{}' --token "$CLIENT"
-  check 'Unknown tool|isError": true|http": 40[13]' "an AI client, for Bob: export_book is still compliance-only" observability $FRONT call export_book '{}' --token "$CLIENT"
+  check 'Unknown tool|unknown resource|isError": true|http": 40[13]' "an AI client, for Bob: export_book is still compliance-only" observability $FRONT call export_book '{}' --token "$CLIENT"
 fi
 check 'http": 40[13]|isError": true'            "the front door with a token for another app (kagent): refused" observability $FRONT call whoami '{}' --token "$BOB"
 DANA_CLIENT=$(mcp_client_token dana "$LAB_PASSWORD_DANA" | jq -r '.access_token // empty') || DANA_CLIENT=""
@@ -426,14 +426,24 @@ else
   # can tell. Put back on exit.
   K get agentgatewaybackend llm -n agentgateway-system -o json \
     | jq 'del(.metadata.resourceVersion, .metadata.managedFields, .metadata.generation, .metadata.uid, .metadata.creationTimestamp, .status)' >"$TMPD/llm.json"
-  restore_llm() { K apply -f "$TMPD/llm.json" >/dev/null 2>&1; K annotate agentgatewaybackend llm -n agentgateway-system lab.solo.io/outage-primary- >/dev/null 2>&1; }
+  # a cloud provider has no host or port of its own: the cut's go with it
+  cloud=$(jq -r '.spec.ai.groups[0].providers[0] | if .host then "" else "1" end' "$TMPD/llm.json")
+  restore_llm() {
+    K apply -f "$TMPD/llm.json" >/dev/null 2>&1
+    [ -z "$cloud" ] || K patch agentgatewaybackend llm -n agentgateway-system --type json -p '[
+      {"op": "remove", "path": "/spec/ai/groups/0/providers/0/host"},
+      {"op": "remove", "path": "/spec/ai/groups/0/providers/0/port"}]' >/dev/null 2>&1 || true
+    K annotate agentgatewaybackend llm -n agentgateway-system lab.solo.io/outage-primary- >/dev/null 2>&1
+  }
   on_exit restore_llm
   # cut as the Observatory's Simulate model outage does: its own host and
   # port kept in an annotation, so the Model Continuity tab shows the outage
   orig=$(jq -c '.spec.ai.groups[0].providers[0] | {host, port, by: "make verify", since: (now | todate)}' "$TMPD/llm.json")
-  K patch agentgatewaybackend llm -n agentgateway-system --type json -p "$(jq -nc --arg o "$orig" '[
+  K patch agentgatewaybackend llm -n agentgateway-system --type json -p "$(jq -nc --arg o "$orig" \
+    --arg h "$(jq -r '.spec.ai.groups[0].providers[0].host // "127.0.0.1"' "$TMPD/llm.json")" '[
     {op: "add", path: "/metadata/annotations/lab.solo.io~1outage-primary", value: $o},
-    {op: "replace", path: "/spec/ai/groups/0/providers/0/port", value: 1}]')" >/dev/null
+    {op: "add", path: "/spec/ai/groups/0/providers/0/host", value: $h},
+    {op: "add", path: "/spec/ai/groups/0/providers/0/port", value: 1}]')" >/dev/null
   sleep 3
   # the call that finds it down takes it out of rotation, on the gateway
   # replica that served it: each replica keeps its own count, so each may

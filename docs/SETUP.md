@@ -93,7 +93,7 @@ admin consoles are off the edge; reach them with a port-forward
 | `LLM_PROVIDER` | `ollama` (default), `anthropic`, `openai` or `bedrock`; apply with `make llm` |
 | `LLM_FALLBACK`, `LLM_FALLBACK_MODEL` | providers (and models) the gateway fails over to, in order, comma-separated; apply with `make llm` |
 | `OLLAMA_MODEL`, `OLLAMA_URL` | the local model and where the cluster reaches it |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `OPENAI_API_KEY`, `OPENAI_MODEL` | hosted models (held by agentgateway only) |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT` | hosted models (held by agentgateway only) |
 | `BEDROCK_API_KEY` or `BEDROCK_AWS_ACCESS_KEY_ID`, `BEDROCK_AWS_SECRET_ACCESS_KEY`, `BEDROCK_AWS_SESSION_TOKEN`; `BEDROCK_MODEL`, `BEDROCK_REGION` | Amazon Bedrock (held by agentgateway only) |
 | `AGENTSHIELD` | `off` leaves Agentshield out (on by default); apply with `make layer-10 layer-20 layer-92` ([AGENTSHIELD.md](AGENTSHIELD.md)) |
 | `LLM_SECURITY_MODEL` | the security tools' model, at the provider `LLM_PROVIDER` names (Claude Haiku 4.5 on Bedrock and Anthropic); apply with `make llm` ([AGENTSHIELD.md](AGENTSHIELD.md#how-it-works)) |
