@@ -42,7 +42,8 @@ prepare() {
       PREPARED_MODEL=$ANTHROPIC_MODEL ;;
     openai)
       [ -n "${OPENAI_API_KEY:-}" ] || die "OPENAI_API_KEY is empty (set it in .env)"
-      export OPENAI_MODEL="${2:-${OPENAI_MODEL:-gpt-5-mini}}"
+      export OPENAI_MODEL="${2:-${OPENAI_MODEL:-gpt-6.1-terra}}"
+      export OPENAI_REASONING_EFFORT="${OPENAI_REASONING_EFFORT:-none}"
       printf '%s' "$OPENAI_API_KEY" | K create secret generic llm-openai -n agentgateway-system \
         --from-file=Authorization=/dev/stdin --dry-run=client -o yaml | K apply -f - >/dev/null
       PREPARED_MODEL=$OPENAI_MODEL ;;

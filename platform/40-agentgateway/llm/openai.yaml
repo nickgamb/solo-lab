@@ -10,5 +10,10 @@ spec:
       openai:
         model: ${OPENAI_MODEL}
   policies:
+    # the effort of a call that names none (OPENAI_REASONING_EFFORT): the
+    # model takes function tools on chat completions only with reasoning off
+    ai:
+      defaults:
+      - {field: reasoning_effort, value: ${OPENAI_REASONING_EFFORT}}
     auth:
       secretRef: {name: llm-openai}
